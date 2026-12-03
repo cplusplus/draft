@@ -50,8 +50,8 @@ grep -ne '\\pnum.\+$' $texfiles |
     fail "pnum not alone on line" || failed=1
 # Fixup: sed '/\\pnum.\+$/s/\\pnum\s*/\\pnum\n/'
 
-# Unless in a table, a line must not start with a tab
-grep -Pne '^	[	]*+(?!\&)' $texfiles |
+# A line must not start with a tab
+grep -ne '^	' $texfiles |
 	fail 'No line should begin with a tab' || failed=1
 
 # Two consecutive \pnum
