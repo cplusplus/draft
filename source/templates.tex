@@ -506,6 +506,7 @@ A \defnadj{structural}{type} is one of the following:
 \begin{itemize}
 \item a scalar type, or
 \item an lvalue reference type, or
+\item a class type designated as being a structural type in the library clauses, or
 \item a literal class type with the following properties:
 \begin{itemize}
 \item
@@ -634,13 +635,13 @@ template<class T1 = int, class T2 = int> class A;
 
 \pnum
 If a \grammarterm{template-parameter}
-of a class template, variable template, or alias template has
+of a class template, variable template, concept, or alias template has
 a default template argument,
 each subsequent \grammarterm{template-parameter}
 shall either have a default template argument supplied or
 declare a template parameter pack.
 If a \grammarterm{template-parameter} of
-a primary class template, primary variable template, or alias template
+a primary class template, primary variable template, concept, or alias template
 declares a template parameter pack,
 it shall be the last \grammarterm{template-parameter}.
 If a \grammarterm{template-parameter} of a function template
@@ -815,7 +816,7 @@ it follows a name that is not a \grammarterm{conversion-function-id} and
 \item
 that follows the keyword \keyword{template} or a \tcode{\~}
 after a \grammarterm{nested-name-specifier} or
-in a class member access expression, or
+in a \grammarterm{class-member-access-expression}, or
 \item
 for which name lookup finds the injected-class-name of a class template or
 finds any declaration of a template, or
@@ -3378,7 +3379,10 @@ the pattern in which it appears.
 
 \pnum
 A pack whose name appears within the pattern of a pack
-expansion is expanded by that pack expansion. An appearance of the name of
+expansion is expanded by that pack expansion
+if the target scope of the declaration of the pack
+contains the point of the pack expansion.
+An appearance of the name of
 a pack is only expanded by the innermost enclosing pack expansion.
 The pattern of a pack expansion shall name one or more packs that
 are not expanded by a nested pack expansion; such packs are called
@@ -3410,6 +3414,10 @@ template<class ... Args>
     f(h(args ...) + args ...);              // OK, first ``\tcode{args}'' expanded within \tcode{h},
                                             // second ``\tcode{args}'' expanded within \tcode{f}
   }
+
+int h(auto) {
+  ([](auto ...xs){ xs; }, ...);             // error: unexpanded pack
+}
 \end{codeblock}
 \end{example}
 
@@ -5141,41 +5149,43 @@ ignoring \grammarterm{static_assert-declaration}{s} that fail\iref{dcl.pre},
 can be generated for a templated entity
 or a substatement of a constexpr if statement\iref{stmt.if}
 within a templated entity
-and the innermost enclosing template is not instantiated, or
+and that templated entity or substatement is not instantiated\ifndrdef{temp.res.general.no.valid.specialization}, or
 \item
 no valid specialization,
 ignoring \grammarterm{static_assert-declaration}s that fail,
 can be generated for the \grammarterm{compound-statement}
-of an \grammarterm{expansion-statement} and there is no instantiation of it, or
+of an \grammarterm{expansion-statement} and there is no instantiation of it\ifndrdef{temp.res.general.no.valid.expansion}, or
 \item
 no valid specialization,
 ignoring \grammarterm{static_assert-declaration}{s} that fail,
 can be generated for a default \grammarterm{template-argument} and
-the default \grammarterm{template-argument} is not used in any instantiation, or
+the default \grammarterm{template-argument} is not used in any instantiation\ifndrdef{temp.res.general.no.valid.default.arg}, or
 \item
 no specialization of an alias template\iref{temp.alias} is valid and
-no specialization of the alias template is named in the program, or
+no specialization of the alias template is named in the program\ifndrdef{temp.res.general.no.valid.alias}, or
 \item
 any \grammarterm{constraint-expression} in the program, introduced or otherwise,
 has (in its normal form) an atomic constraint $A$ where
 no satisfaction check of $A$ could be well-formed and
-no satisfaction check of $A$ is performed, or
+no satisfaction check of $A$ is performed\ifndrdef{temp.res.general.no.valid.constraint.check}, or
 \item
-every valid specialization of a variadic template requires an empty template
-parameter pack, or
+there exists a template parameter pack \tcode{P} of
+a variadic template \tcode{TT} such that no valid specialization,
+ignoring \grammarterm{static_assert-declaration}{s} that fail,
+can be generated for \tcode{TT} when \tcode{P} is non-empty\ifndrdef{temp.res.general.variadic.empty.pack}, or
 \item
 a hypothetical instantiation of a templated entity
 immediately following its definition
 would be ill-formed
 due to a construct
 (other than a \grammarterm{static_assert-declaration} that fails)
-that does not depend on a template parameter, or
+that does not depend on a template parameter\ifndrdef{temp.res.general.hypothetical.ill.formed}, or
 \item
 the interpretation of such a construct
 in the hypothetical instantiation
 is different from
 the interpretation of the corresponding construct
-in any actual instantiation of the templated entity.
+in any actual instantiation of the templated entity\ifndrdef{temp.res.general.hypothetical.different.meaning}.
 \end{itemize}
 \begin{note}
 This can happen in situations including the following:
@@ -5314,8 +5324,7 @@ Third<Derived<int> > t;                 // OK, default argument uses injected-cl
 
 \pnum
 A lookup that finds an injected-class-name\iref{class.member.lookup} can result in an ambiguity in
-certain cases (for example, if it is found in more than one
-base class).
+certain cases (e.g., if it is found in more than one base class).
 If all of the injected-class-names that are
 found refer to specializations of the same class template,
 and if the name
@@ -5428,13 +5437,9 @@ may depend on a template parameter)
 as described below.
 
 \pnum
-A \defnadj{dependent}{call} is an expression,
+A \defnadj{dependent}{call} is a \grammarterm{function-call-expression},
 possibly formed as a non-member candidate for an operator\iref{over.match.oper},
-of the form:
-\begin{ncsimplebnf}
-postfix-expression \terminal{(} \opt{expression-list} \terminal{)}
-\end{ncsimplebnf}
-where the \grammarterm{postfix-expression}
+whose \grammarterm{postfix-expression}
 is an \grammarterm{unqualified-id} and
 \begin{itemize}
 \item
@@ -5923,8 +5928,7 @@ literal\br
 \keyword{sizeof} \terminal{(} nofun-type-id \terminal{)}\br
 \keyword{sizeof} \terminal{...} \terminal{(} identifier \terminal{)}\br
 \keyword{alignof} \terminal{(} nofun-type-id \terminal{)}\br
-\keyword{typeid} \terminal{(} expression \terminal{)}\br
-\keyword{typeid} \terminal{(} type-id \terminal{)}\br
+typeid-expression\br
 \opt{\terminal{::}} \keyword{delete} cast-expression\br
 \opt{\terminal{::}} \keyword{delete} \terminal{[} \terminal{]} cast-expression\br
 \keyword{throw} \opt{assignment-expression}\br
@@ -5939,7 +5943,7 @@ see~\ref{support.types}.
 \end{note}
 
 \pnum
-A class member access expression\iref{expr.ref} is
+A \grammarterm{class-member-access-expression} is
 type-dependent if
 \begin{itemize}
 \item
@@ -9692,12 +9696,12 @@ void g() {
 \end{example}
 
 \pnum
-The
-\grammarterm{template-argument}
+The \grammarterm{template-argument}
 corresponding to a template template parameter
 is deduced from the type of the
 \grammarterm{template-argument}
-of a class template specialization used in the argument list of a function call.
+of a class template specialization
+used in the argument list of a function call\iref{over.call.func}.
 \begin{example}
 \begin{codeblock}
 template <template <class T> class X> struct A { };
